@@ -1,0 +1,3 @@
+import { generateCity } from '../src/shared/city.js';
+let t=performance.now(); const c=generateCity(); console.log('gen ms',(performance.now()-t).toFixed(0),'chunks',c.chunks.length,'props',c.props.length,'buildings',c.buildings.length);
+for(const b of c.buildings){const k={};let m=0;for(let i=b.first;i<b.first+b.count;i++){const q=c.chunks[i];k[q.k]=(k[q.k]||0)+1;m+=q.mass;if(!(q.area>0)||!isFinite(q.x))console.log('BAD',i,q.k,q.area);} console.log(b.id,b.name.padEnd(20),b.style.padEnd(9),'n',String(b.count).padStart(5),'t',(m/1000|0),'sup',b.supports.length,JSON.stringify(k), 'fits', Math.abs(b.x)+b.W/2, );}

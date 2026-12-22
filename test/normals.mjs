@@ -1,0 +1,3 @@
+import { CARS, THINGS } from '../src/render/shapes.js'; import * as THREE from 'three';
+for (const [k, f] of Object.entries({ ...CARS, ...THINGS })) { const g = f().geometry(), p = g.attributes.position, n = g.attributes.normal, ix = g.index; let ok = 0, bad = 0; const by = {}; const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), N = new THREE.Vector3();
+  for (let i = 0; i < ix.count; i += 3) { a.fromBufferAttribute(p, ix.getX(i)); b.fromBufferAttribute(p, ix.getX(i + 1)); c.fromBufferAttribute(p, ix.getX(i + 2)); b.sub(a); c.sub(a); b.cross(c); if (b.length() < 1e-7) continue; b.normalize(); N.fromBufferAttribute(n, ix.getX(i)); if (b.dot(N) > 0) ok++; else bad++; } console.log(k.padEnd(10), 'agree', ok, 'opposed', bad); }
