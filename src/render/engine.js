@@ -6,7 +6,7 @@ import envURL from '../assets/env.png'; import skyURL from '../assets/sky.webp';
 const SUN_EL = 37.8 * Math.PI / 180, SUN_AZ = Math.atan2(-0.62, 0.8); // from the right, a little ahead at the start
 export const SUN = new THREE.Vector3(Math.cos(SUN_AZ) * Math.cos(SUN_EL), Math.sin(SUN_EL), Math.sin(SUN_AZ) * Math.cos(SUN_EL));
 const SKY_U = 0.6001, SUN_U = SUN_AZ / (2 * Math.PI) + 0.5; export const SKY_SHIFT = SKY_U - SUN_U;
-export const shared = { uTime: { value: 0 }, uSun: { value: SUN }, uSunCol: { value: new THREE.Color(1.0, 0.84, 0.64) }, uFogCol: { value: new THREE.Color(0.52, 0.62, 0.74) }, uCar: { value: new THREE.Vector3() }, uCut: { value: 0 }, uCamP: { value: new THREE.Vector3() } };
+export const shared = { uTime: { value: 0 }, uSun: { value: SUN }, uSunCol: { value: new THREE.Color(1.0, 0.84, 0.64) }, uFogCol: { value: new THREE.Color(0.52, 0.62, 0.74) }, uCar: { value: new THREE.Vector3() }, uCut: { value: 0 }, uCamP: { value: new THREE.Vector3() }, uRef: { value: 1 } };
 
 // One air model for everything: distance haze that thins with height and glows towards the sun.
 THREE.ShaderChunk.fog_pars_vertex = `varying vec3 vFogW;`;
@@ -40,7 +40,7 @@ export class Engine {
     R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 1, 2);
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.12, 4200);
-    this.csm = new CSM({ parent: this.scene, camera: this.camera, cascades: 3, maxFar: 330, mode: 'custom', customSplitsCallback: (n, near, far, out) => { out.push(0.075, 0.27, 1); }, shadowMapSize: 2048, lightDirection: SUN.clone().negate(), lightIntensity: 5.4, lightNear: 1, lightFar: 900, lightMargin: 160, shadowBias: -0.00012 });
+    this.csm = new CSM({ parent: this.scene, camera: this.camera, cascades: 3, maxFar: 330, mode: 'custom', customSplitsCallback: (n, near, far, out) => { out.push(...(this.close ? [0.026, 0.17, 1] : [0.075, 0.27, 1])); }, shadowMapSize: 2048, lightDirection: SUN.clone().negate(), lightIntensity: 5.4, lightNear: 1, lightFar: 900, lightMargin: 160, shadowBias: -0.00012 });
     this.csm.fade = true; this.csm.lights.forEach((l, i) => { l.color.setRGB(1.0, 0.86, 0.69); l.shadow.normalBias = [0.02, 0.06, 0.2][i]; l.shadow.radius = 1.6; });
     this.time = 0;
   }
@@ -58,7 +58,7 @@ export class Engine {
       if (y > H * 0.5) { const t = Math.min(1, (y - H * 0.5) / 10); r = r * (1 - t) + 0.17 * t; g = g * (1 - t) + 0.165 * t; b = b * (1 - t) + 0.16 * t; } // ground bounce below the horizon
       F[o] = r * 1.06; F[o + 1] = g; F[o + 2] = b * 0.93; F[o + 3] = 1;
     }
-    const eq = new THREE.DataTexture(F, W, H, THREE.RGBAFormat, THREE.FloatType); eq.mapping = THREE.EquirectangularReflectionMapping; eq.minFilter = eq.magFilter = THREE.LinearFilter; eq.wrapS = THREE.RepeatWrapping; eq.needsUpdate = true;
+    const eq = new THREE.DataTexture(F, W, H, THREE.RGBAFormat, THREE.FloatType); eq.mapping = THREE.EquirectangularReflectionMapping; eq.minFilter = eq.magFilter = THREE.LinearFilter; eq.wrapS = THREE.RepeatWrapping; eq.needsUpdate = true; this.eq = eq;
     this.pmrem = new THREE.PMREMGenerator(this.renderer); this.envSky = this.pmrem.fromEquirectangular(eq).texture; this.scene.environment = this.envSky; this.scene.environmentIntensity = 0.86;
     const sm = await image(skyURL), t = new THREE.Texture(sm); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.skyTex = t;
     const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...shared, tSky: { value: t }, uShift: { value: SKY_SHIFT } },
@@ -70,6 +70,8 @@ export class Engine {
         float h = exp( -max( d.y, 0.0 ) * 20.0 ); c = mix( c, airlight( d ), h * 0.6 ); gl_FragColor = vec4( c, 1.0 ); }` });
     const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), mat); dome.frustumCulled = false; dome.renderOrder = 5; this.scene.add(dome); this.dome = dome;
   }
+  /** On foot the sharpest shadow map covers only the nearest few metres, so straps and folds shade properly. */
+  closeUp(v) { if (!!this.close === v) return; this.close = v; this.csm.updateFrustums(); }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.csm.updateFrustums(); }
   update(dt) { shared.uTime.value += dt; shared.uCamP.value.copy(this.camera.position); this.camera.updateMatrixWorld(); this.csm.update(); }
 }

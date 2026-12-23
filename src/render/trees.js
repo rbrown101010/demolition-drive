@@ -5,7 +5,7 @@ const IMG = import.meta.glob('../assets/trees/*.webp', { query: '?url', import: 
 const CUT = `uniform vec3 uCar; uniform float uCut; float hsh( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 bool cutaway( vec3 w ) { if ( uCut < 0.5 ) return false; vec3 a = uCar - cameraPosition, b = w - cameraPosition; float L = length( a ), t = dot( b, a ) / ( L * L ); if ( t <= 0.0 || t > 0.93 ) return false; float d = length( b - a * t ); return hsh( gl_FragCoord.xy ) > smoothstep( 1.2, 2.4, d ); }`;
 export class Grove {
-  constructor(engine) { this.e = engine; this.M = null; this.dirty = true; this.t = 0; this.q = new THREE.Vector3(); this.m4 = new THREE.Matrix4(); }
+  constructor(engine) { this.e = engine; this.meta = META; this.M = null; this.dirty = true; this.t = 0; this.q = new THREE.Vector3(); this.m4 = new THREE.Matrix4(); }
   async load() {
     const tex = async (n, srgb) => { const k = IMG[`../assets/trees/${n}.webp`]; if (!k) return null; const t = new THREE.Texture(await createImageBitmap(await (await fetch(k)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; return t; };
     const [bin, ...T] = await Promise.all([fetch(binURL).then((r) => r.arrayBuffer()), ...META.tex.flatMap((n) => [tex(n, true), tex(n + '_n', false)])]); this.T = T;

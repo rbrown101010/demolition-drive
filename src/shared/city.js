@@ -414,4 +414,13 @@ function placeProps(city, r, X, inner) {
   const K2 = city.parks[0];
   for (let i = 0; i < 26; i++) { const x = K2.x + r.range(-23, 23), z = K2.z + r.range(-23, 23); if (free(x, z, 2.5) && P.every((q) => q.type !== 'tree' || Math.hypot(q.x - x, q.z - z) > 4.2)) add('tree', x, z, r.range(0, 6.28)); }
   for (let i = 0; i < 4; i++) add('bench', K2.x - 16 + i * 10, K2.z + (i % 2 ? 9 : -9), i % 2 ? Math.PI : 0);
+  // the waterfront: a row of trees along the road, lamps by the wall and benches that face the water; avenues keep their view of it
+  const E = MAP.island;
+  for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let u = -E + 9; u <= E - 9; u += 6.15) {
+    const k = Math.round((u + E - 9) / 6.15), gap = Math.abs(((u + MAP.half + 37) % 74 + 74) % 74 - 37), at = (d) => [nx * (E - d) + nz * u, nz * (E - d) - nx * u], sea = Math.atan2(nx, nz);
+    if (Math.abs(u) < E - 14 && gap > 11 && k % 3 !== 1) { const [x, z] = at(10.4); if (free(x, z, 2)) add('tree', x, z, r.range(0, 6.28)); }
+    if (k % 4 === 2) { const [x, z] = at(1.7); if (free(x, z, 1)) add('lamp', x, z, sea + Math.PI); }
+    if (k % 4 === 0 && gap > 6) { const [x, z] = at(2.6); if (free(x, z, 1.5)) add('bench', x, z, sea); }
+    if (k % 8 === 1) { const [x, z] = at(2.2); if (free(x, z, 1)) add('bin', x, z, 0); }
+  }
 }

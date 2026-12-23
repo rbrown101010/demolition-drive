@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { MAP, BASE_Y, WATER_Y, blockCenter, BLOCK_HALF } from '../shared/defs.js';
-import { mulberry } from '../shared/util.js';
-import { shared, NOISE, AIR, SUN } from './engine.js';
+import { MAP, BASE_Y, blockCenter, BLOCK_HALF } from '../shared/defs.js';
+import { shared, NOISE } from './engine.js';
+import { Far } from './far.js';
 import { SCALE } from './matlib.js';
 import { CUT } from './buildings.js';
 
 const I = MAP.island;
 export class World {
-  constructor(engine, city, tex) { this.e = engine; this.city = city; this.tex = tex; this.decals(); this.ground(); this.water(); this.ramps(); this.seawall(); this.distance(); }
+  constructor(engine, city, tex) { this.e = engine; this.city = city; this.tex = tex; this.decals(); this.ground(); this.ramps(); this.seawall(); this.far = new Far(engine); }
 
   // ---- marks that stay on the ground: tyre rubber and scorching (red), settled dust (green) ----
   decals() {
@@ -69,7 +69,12 @@ export class World {
             ivec2 bi = ivec2( clamp( floor( ( p + H2 ) / PTC ), 0.0, 3.0 ) ); vec2 bl = p - ( -H2 + PTC * ( vec2( bi ) + 0.5 ) ); float e = ${BLOCK_HALF.toFixed(1)} - max( abs( bl.x ), abs( bl.y ) ); bool edge = max( abs( p.x ), abs( p.y ) ) > H2 + 7.0; float kind = edge ? 3.0 : uKind[ bi.x * 4 + bi.y ];
             vec3 a = L( 17.0, p, 0.27 ); vec2 jt = abs( fract( p / 1.5 ) - 0.5 ) * 1.5; float jn = smoothstep( 0.012, 0.03, 0.75 - max( jt.x, jt.y ) );
             col = a * ( 0.8 + 0.4 * h21( floor( p / 1.5 ) ) * 0.5 + 0.2 * mac ) * mix( 0.5, 1.0, jn ); nn = Nn( 17.0, p, 0.27 ); rough = nn.z;
-            if ( edge ) { col = L( 17.0, p.yx, 0.21 ) * vec3( 1.06, 1.0, 0.92 ) * ( 0.8 + 0.4 * mac ); nn = Nn( 17.0, p.yx, 0.21 ); rough = nn.z; float d = ${I.toFixed(1)} - max( abs( p.x ), abs( p.y ) ); if ( d < 0.7 ) col = L( 4.0, p, 0.3 ) * 0.9; }
+            if ( edge ) { // promenade: planted verge, cycle path, and pale stone laid in bands up to the wall
+              float d = ${I.toFixed(1)} - max( abs( p.x ), abs( p.y ) ), al = abs( p.x ) > abs( p.y ) ? p.y : p.x, gap = abs( mod( al + H2 + 37.0, 74.0 ) - 37.0 ); vec2 sl = vec2( al / 1.2 + 0.5 * floor( d / 0.6 ), d / 0.6 ), sf = abs( fract( sl ) - 0.5 ); float bandy = band( abs( fract( al / 7.4 ) - 0.5 ) * 7.4, 0.0, 0.62 ), sj = smoothstep( 0.49, 0.475, sf.x ) * smoothstep( 0.48, 0.45, sf.y );
+              col = L( 17.0, p.yx, 0.21 ) * vec3( 1.10, 1.03, 0.93 ) * ( 0.72 + 0.34 * h21( floor( sl ) ) + 0.22 * mac ) * mix( 0.62, 1.0, sj ) * mix( 1.0, 0.56, bandy ); nn = Nn( 17.0, p.yx, 0.21 ); rough = nn.z;
+              float verge = smoothstep( 0.06, 0.0, abs( d - 10.4 ) - 1.15 ) * smoothstep( 9.0, 9.1, gap ), kerbs = smoothstep( 0.06, 0.0, abs( abs( d - 10.4 ) - 1.24 ) - 0.08 ) * smoothstep( 8.9, 9.0, gap ); vec3 turf = L( 18.0, p, 0.3 ) * mix( vec3( 0.55, 0.75, 0.42 ), vec3( 1.0, 0.95, 0.66 ), mac ) * 0.95; col = mix( col, turf, verge ); nn = mix( nn, Nn( 18.0, p, 0.3 ), verge ); rough = mix( rough, 0.95, verge ); col = mix( col, L( 4.0, p, 0.35 ) * 0.95, kerbs );
+              float lane = smoothstep( 0.03, 0.0, abs( d - 7.4 ) - 1.3 ), ln = lane * max( band( abs( d - 7.4 ), 1.18, 0.05 ), band( d, 7.4, 0.05 ) * step( 0.5, fract( al / 3.0 ) ) ); col = mix( col, L( 16.0, p, 0.3 ) * vec3( 1.25, 0.86, 0.74 ) * ( 0.9 + 0.5 * mac ), lane ); nn = mix( nn, Nn( 16.0, p, 0.3 ), lane ); col = mix( col, vec3( 0.6, 0.59, 0.55 ), ln * 0.8 * smoothstep( 0.3, 0.6, mid + 0.2 ) );
+              if ( d < 0.7 ) col = L( 4.0, p, 0.3 ) * 0.9; }
             else if ( e > ${MAP.walk.toFixed(1)} && kind > 0.5 ) {
               if ( kind < 1.5 ) { float path = min( abs( abs( bl.x ) - 9.0 ), abs( bl.y - 3.0 * sin( bl.x * 0.13 ) ) ); float gr = smoothstep( 1.25, 1.55, path + 0.3 * ( mid - 0.5 ) ); vec3 g = L( 18.0, p, 0.3 ) * mix( vec3( 0.55, 0.75, 0.42 ), vec3( 1.05, 1.0, 0.7 ), mac ) * 0.95; col = mix( L( 5.0, p, 0.4 ) * 1.05, g, gr ); nn = mix( Nn( 5.0, p, 0.4 ), Nn( 18.0, p, 0.3 ), gr ); rough = 0.95; }
               else { col = L( 16.0, p, 0.3 ) * ( 0.85 + 0.6 * mac ); nn = Nn( 16.0, p, 0.3 ); rough = nn.z; float oil = smoothstep( 0.62, 0.8, fbm( p * 0.9 + 70.0 ) ); col *= 1.0 - 0.5 * oil;
@@ -86,15 +91,6 @@ export class World {
         .replace('#include <normal_fragment_maps>', `if ( vFogW.y > -0.05 ) { vec2 nm = ( nn.xy * 2.0 - 1.0 ) * ( 1.0 - 0.97 * wet ); vec3 wn = normalize( vec3( nm.x, 1.6, -nm.y ) ); vec3 gn = inverseTransformDirection( normal, viewMatrix ); if ( gn.y > 0.8 ) normal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz ); }`);
     });
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.e.scene.add(mesh); this.groundMesh = mesh;
-  }
-
-  water() {
-    const g = new THREE.CircleGeometry(4000, 64).rotateX(-Math.PI / 2), m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.012, 0.045, 0.055), roughness: 0.06, metalness: 0 });
-    this.e.setup(m, 'water', (s) => {
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\nuniform float uTime; float wv( vec2 p ) { float t = uTime; return vn( p * 0.35 + vec2( t * 0.5, t * 0.3 ) ) * 0.55 + vn( p * 0.9 - vec2( t * 0.6, -t * 0.35 ) ) * 0.28 + vn( p * 2.3 + vec2( t * 0.9, t ) ) * 0.12; }`)
-        .replace('#include <normal_fragment_maps>', `{ vec2 p = vFogW.xz; float d = length( vViewPosition ), a = 1.0 / ( 1.0 + d * 0.012 ), e = 0.12 + d * 0.002; float h0 = wv( p ); vec3 wn = normalize( vec3( ( h0 - wv( p + vec2( e, 0.0 ) ) ) / e * a * 0.8, 1.0, ( h0 - wv( p + vec2( 0.0, e ) ) ) / e * a * 0.8 ) ); normal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz ); roughnessFactor = mix( 0.07, 0.3, 1.0 - a ); float sh = max( abs( p.x ), abs( p.y ) ) - ${I.toFixed(1)}; diffuseColor.rgb += vec3( 0.05, 0.09, 0.08 ) * exp( -max( sh, 0.0 ) * 0.12 ) + 0.5 * smoothstep( 0.9, 0.2, sh + h0 * 1.4 ); }`);
-    });
-    const w = new THREE.Mesh(g, m); w.position.y = WATER_Y; w.updateMatrix(); w.matrixAutoUpdate = false; w.receiveShadow = false; this.e.scene.add(w);
   }
 
   ramps() {
@@ -129,36 +125,5 @@ export class World {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), T = { tA: { value: this.tex.a } };
     this.e.setup(m, 'seawall', (s) => { Object.assign(s.uniforms, T); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aU; varying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = aU;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform mediump sampler2DArray tA; varying vec2 vQ; ${NOISE}`).replace('#include <map_fragment>', `float jn = abs( fract( vQ.x / 6.0 ) - 0.5 ) * 6.0; diffuseColor.rgb = texture( tA, vec3( vQ * 0.3, 4.0 ) ).rgb * vec3( 1.04, 1.0, 0.93 ) * ( 0.7 + 0.45 * fbm( vQ * vec2( 0.7, 0.25 ) ) ) * smoothstep( 0.0, 0.05, 2.985 - jn + 0.03 ) * mix( 0.35, 1.0, smoothstep( -3.3, -1.6, vFogW.y ) );`); });
     const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.e.scene.add(mesh);
-  }
-
-  // ---- everything across the water: it is what makes a small island feel like the middle of a huge city ----
-  distance() {
-    const r = mulberry(77), P = [], N = [], T = [], ix = [];
-    const box = (x, z, w, d, h, y0, k, seed) => { for (const [nx, nz, a, b] of [[0, 1, w, d], [1, 0, d, w], [0, -1, w, d], [-1, 0, d, w]]) { const n = P.length / 3; for (const [s, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(x + nx * w / 2 + nz * s * w / 2, y0 + y * h, z + nz * d / 2 - nx * s * d / 2); N.push(nx, 0, nz); T.push((s * 0.5 + 0.5) * a, y * h, seed, k); } ix.push(n, n + 1, n + 2, n, n + 2, n + 3); } const n = P.length / 3; for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { P.push(x + a * w / 2, y0 + h, z + b * d / 2); N.push(0, 1, 0); T.push(0, 0, seed, 9); } ix.push(n, n + 1, n + 2, n, n + 2, n + 3); };
-    const land = (x, z, rx, rz) => { const n = P.length / 3, m = 40; P.push(x, 1.2, z); N.push(0, 1, 0); T.push(0, 0, 0, 8); for (let i = 0; i <= m; i++) { const a = i / m * 6.2832, k = 0.85 + 0.15 * Math.sin(a * 3 + x) + 0.08 * Math.sin(a * 7 + z); P.push(x + Math.cos(a) * rx * k, 1.0, z + Math.sin(a) * rz * k); N.push(0, 1, 0); T.push(0, 0, 0, 8); if (i) ix.push(n, n + i + 1, n + i); } for (let i = 0; i <= m; i++) { const a = i / m * 6.2832, k = 0.85 + 0.15 * Math.sin(a * 3 + x) + 0.08 * Math.sin(a * 7 + z), c = P.length / 3; P.push(x + Math.cos(a) * rx * k, 1.0, z + Math.sin(a) * rz * k, x + Math.cos(a) * (rx * k + 7), -5, z + Math.sin(a) * (rz * k + 7)); N.push(Math.cos(a), 0.5, Math.sin(a), Math.cos(a), 0.5, Math.sin(a)); T.push(0, 0, 0, 7, 0, 0, 0, 7); if (i) ix.push(c - 2, c, c - 1, c, c + 1, c - 1); } };
-    const districts = [[-560, -720, 420, 260, 1.25], [260, -860, 520, 280, 1.7], [900, -420, 330, 330, 1.0], [860, 330, 300, 420, 0.9], [240, 900, 560, 300, 1.35], [-520, 820, 360, 260, 0.8], [-900, 120, 300, 470, 1.5]];
-    for (const [x, z, rx, rz, tall] of districts) {
-      land(x, z, rx, rz); const n = Math.round(rx * rz / 1500); for (let i = 0; i < n; i++) { const a = r() * 6.2832, q = Math.sqrt(r()) * 0.86, bx = x + Math.cos(a) * rx * q * 0.86, bz = z + Math.sin(a) * rz * q * 0.86, c = 1 - q, w = r.range(16, 42), d = r.range(16, 42); let h = (14 + r() * 34 + Math.pow(r(), 5) * 90 + c * c * 95 * r()) * tall; if (r.chance(0.35)) h *= 0.45; const k = r.int(0, 4), s = Math.floor(r() * 1000); box(bx, bz, w, d, h, 0.5, k, s); if (h > 90 && r.chance(0.7)) { box(bx, bz, w * 0.68, d * 0.68, h * r.range(0.12, 0.3), h, k, s + 1); if (r.chance(0.5)) box(bx, bz, 1.6, 1.6, h * 0.3 + 24, h, 6, s); } }
-    }
-    { // suspension bridge
-      const A = [-430, -470], B = [330, -545], L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L; const seg = (x0, y0, z0, x1, y1, z1, w, h, k) => { const n = P.length / 3; const px = -uz * w / 2, pz = ux * w / 2; for (const [s, t] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const nx = t * -uz * (Math.abs(s) ? 1 : 0); P.push(x0 + px * s, y0 + t * h / 2, z0 + pz * s, x1 + px * s, y1 + t * h / 2, z1 + pz * s); N.push(-uz * s, 0.4 * t, ux * s, -uz * s, 0.4 * t, ux * s); T.push(0, 0, 0, k, 0, 0, 0, k); } for (let i = 0; i < 4; i++) { const a = n + i * 2, b = n + ((i + 1) % 4) * 2; ix.push(a, a + 1, b + 1, a, b + 1, b); } };
-      const at = (t) => [A[0] + ux * L * t, A[1] + uz * L * t]; for (let i = 0; i < 30; i++) { const a = at(i / 30), b = at((i + 1) / 30); seg(a[0], 24, a[1], b[0], 24, b[1], 15, 2.4, 5); }
-      for (const t of [0.24, 0.76]) for (const s of [-1, 1]) { const c = at(t); box(c[0] - uz * 9 * s, c[1] + ux * 9 * s, 5, 5, 118, -4, 5, 1); } for (const t of [0.24, 0.76]) for (const y of [52, 84, 108]) { const c = at(t); seg(c[0] - ux * 2, y, c[1] - uz * 2, c[0] + ux * 2, y, c[1] + uz * 2, 20, 4, 5); }
-      const cy = (t) => (t < 0.24 ? 25 + (112 - 25) * Math.pow(t / 0.24, 1.5) : t > 0.76 ? 25 + (112 - 25) * Math.pow((1 - t) / 0.24, 1.5) : 30 + 82 * Math.pow((t - 0.5) / 0.26, 2)); for (const s of [-1, 1]) for (let i = 0; i < 60; i++) { const a = at(i / 60), b = at((i + 1) / 60), ox = -uz * 8 * s, oz = ux * 8 * s; seg(a[0] + ox, cy(i / 60), a[1] + oz, b[0] + ox, cy((i + 1) / 60), b[1] + oz, 1.1, 1.1, 5); if (i % 2) seg(a[0] + ox - 0.15 * ux, (cy(i / 60) + 24) / 2, a[1] + oz - 0.15 * uz, a[0] + ox + 0.15 * ux, (cy(i / 60) + 24) / 2, a[1] + oz + 0.15 * uz, 0.3, Math.max(0.1, cy(i / 60) - 24), 5); }
-    }
-    { // mountains
-      const m = 220, rows = 9, n0 = P.length / 3; const nz = (a) => { let h = 0, k = 1, f = 3; for (let o = 0; o < 6; o++) { h += k * Math.abs(Math.sin(a * f + o * 2.1) * Math.cos(a * f * 0.73 + o * 4.7)); f *= 1.93; k *= 0.52; } return h; };
-      for (let j = 0; j < rows; j++) for (let i = 0; i <= m; i++) { const a = i / m * 6.2832, t = j / (rows - 1), R = 2050 + t * 1000, h = Math.pow(Math.sin(t * 1.5708), 1.3) * (90 + 250 * nz(a) * (0.7 + 0.3 * Math.sin(a * 2 + 1)) + 60 * nz(a * 2.7 + t * 1.7) * t) * (0.75 + 0.25 * Math.sin(a + 2)); P.push(Math.cos(a) * R, h - 6, Math.sin(a) * R); N.push(0, 1, 0); T.push(0, h, 0, 10); if (i && j) { const b = n0 + j * (m + 1) + i; ix.push(b, b - 1, b - m - 2, b, b - m - 2, b - m - 1); } }
-      const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g0.setIndex(ix.slice()); g0.computeVertexNormals(); const nn = g0.attributes.normal.array; for (let i = n0 * 3; i < P.length; i++) N[i] = nn[i];
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 4)); g.setIndex(ix);
-    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...shared, tEnv: { value: null } }, vertexShader: 'attribute vec4 aT; varying vec4 vT; varying vec3 vW, vN; void main(){ vT=aT; vW=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
-      fragmentShader: `${AIR}${NOISE} varying vec4 vT; varying vec3 vW, vN; void main(){ vec3 n = normalize( vN ); float k = vT.w; vec3 c = vec3( 0.3 ); float gl = 0.0; vec3 v = normalize( vW - cameraPosition );
-        if ( k < 6.5 ) { float s = h21( vec2( vT.z, 3.1 ) ), s2 = h21( vec2( vT.z, 7.7 ) ); c = k > 4.5 && k < 5.5 ? vec3( 0.42, 0.1, 0.05 ) : mix( vec3( 0.23, 0.22, 0.21 ), mix( vec3( 0.38, 0.33, 0.27 ), vec3( 0.2, 0.25, 0.3 ), s2 ), s );
-          if ( k < 4.5 ) { vec2 cell = k < 1.5 ? vec2( 1.7, 3.6 ) : k < 2.5 ? vec2( 60.0, 3.6 ) : vec2( 3.2, 3.6 ); vec2 q = vT.xy / cell, f = fract( q ), w = fwidth( q ); float win = smoothstep( 0.18, 0.24, f.x ) * smoothstep( 0.0, 0.06, 0.84 - f.x ) * smoothstep( 0.24, 0.3, f.y ) * smoothstep( 0.0, 0.06, 0.86 - f.y ); float av = k > 1.5 && k < 2.5 ? 0.5 : 0.36; win = mix( win, av, clamp( max( w.x, w.y ) * 1.8, 0.0, 1.0 ) ); gl = win * step( abs( n.y ), 0.5 ); float hh = h21( floor( q ) + vT.z ); c = mix( c, vec3( 0.03, 0.045, 0.06 ), gl * 0.9 ); c += gl * step( 0.93, hh ) * vec3( 0.7, 0.42, 0.18 ) * 0.8; float side = step( abs( n.y ), 0.5 ), pil = smoothstep( 0.5, 0.42, abs( fract( vT.x / ( 5.0 + 6.0 * s ) ) - 0.5 ) ), bnd = step( 0.93, fract( vT.y / ( 38.0 + 30.0 * s2 ) + s ) ), fl = 0.5 + 0.5 * smoothstep( 0.1, 0.35, abs( fract( vT.y / ( 9.0 + 5.0 * s ) ) - 0.5 ) ); c *= mix( 1.0, mix( 1.5, 0.86, pil ) * mix( 1.0, 0.45, bnd ) * mix( fl, 1.0, 0.35 ) * ( 0.72 + 0.6 * h21( floor( vec2( vT.x / 11.0, vT.y / 14.4 ) ) + vT.z ) ), side ); c *= mix( 0.55, 1.0, smoothstep( 0.0, 45.0, vT.y ) ); gl *= 1.0 - bnd; } }
-        else if ( k < 7.5 ) c = vec3( 0.16, 0.15, 0.14 ); else if ( k < 8.5 ) c = mix( vec3( 0.12, 0.15, 0.07 ), vec3( 0.22, 0.2, 0.17 ), smoothstep( 0.4, 0.6, fbm( vW.xz * 0.02 ) ) ); else if ( k < 9.5 ) c = vec3( 0.2, 0.19, 0.18 ); else c = mix( vec3( 0.075, 0.1, 0.045 ), vec3( 0.19, 0.17, 0.14 ), smoothstep( 0.35, 0.7, fbm( vW.xz * 0.012 ) + vT.y * 0.0009 ) );
-        float d = max( dot( n, uSun ), 0.0 ); vec3 L = uSunCol * 4.2 * d + mix( vec3( 0.2, 0.18, 0.16 ), vec3( 0.50, 0.55, 0.62 ), n.y * 0.5 + 0.5 ); vec3 o = c * L; vec3 rf = reflect( v, n ); float fr = 0.12 + 0.88 * pow( 1.0 - max( dot( -v, n ), 0.0 ), 5.0 ); o += gl * fr * ( mix( airlight( rf ), vec3( 0.35, 0.5, 0.75 ), clamp( rf.y * 2.0, 0.0, 1.0 ) ) + uSunCol * 30.0 * pow( max( dot( rf, uSun ), 0.0 ), 900.0 ) );
-        o = mix( o, airlight( v ), haze( cameraPosition, vW ) ); gl_FragColor = vec4( o, 1.0 ); }` });
-    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; this.e.scene.add(mesh); this.farMesh = mesh;
   }
 }
